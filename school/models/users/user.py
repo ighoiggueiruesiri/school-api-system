@@ -65,7 +65,8 @@ class User(AbstractBaseUser, PermissionsMixin):
                 name="user_search_idx",
                 fields=["first_name", "last_name", "email"],
                 opclasses=["gin_trgm_ops", "gin_trgm_ops", "gin_trgm_ops"],
-            )
+            ),
+            models.Index(fields=["role", "-id"], name="user_role_id_idx"),
         ]
 
     def __str__(self):
