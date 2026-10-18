@@ -141,11 +141,25 @@ SIMPLE_JWT = {
 # ── CORS ──────────────────────────────────────────────────────────────────────
 CORS_ALLOW_ALL_ORIGINS = True   # fine for local dev; restrict in production
 
-# ── Media (profile photos stored locally) ────────────────────────────────────
+# ── Media / Storage ───────────────────────────────────────────────────────────
 MEDIA_URL  = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
-DEFAULT_FILE_STORAGE = "django.core.files.storage.FileSystemStorage"
-MAX_UPLOAD_SIZE      = 5 * 1024 * 1024   # 5 MB — raise if needed
+MAX_UPLOAD_SIZE = 5 * 1024 * 1024   # 5 MB; also the PDF limit
+
+# Supabase (real values live in .env, never in git)
+SUPABASE_URL          = config("SUPABASE_URL", default="")   # https://<project-id>.supabase.co
+SUPABASE_KEY          = config("SUPABASE_KEY", default="")   # sb_secret_... key
+SUPABASE_MEDIA_BUCKET = config("SUPABASE_MEDIA_BUCKET", default="gsa-docs")
+
+# Only PDFs go through the "supabase" storage, so label every upload as PDF
+# (the package otherwise sends application/octet-stream, which the bucket rejects).
+SUPABASE_STORAGE_DEFAULT_UPLOAD_CONTENT_TYPE = "application/pdf"
+
+STORAGES = {
+    "default":     {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+    "supabase":    {"BACKEND": "django_supabase_storage.SupabaseMediaStorage"},
+}
 
 # ── Static ────────────────────────────────────────────────────────────────────
 STATIC_URL  = "/static/"
@@ -161,6 +175,7 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 SPECTACULAR_SETTINGS = {
     "TITLE":   "Giant Step Academy API",
     "VERSION": "1.0.0",
+    "COMPONENT_SPLIT_REQUEST": True,
 }
 
 import sys

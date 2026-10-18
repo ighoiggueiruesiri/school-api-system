@@ -74,6 +74,13 @@ class InvoiceViewSet(VersionedCacheMixin, viewsets.ModelViewSet):
         num        = f"INV-{student.admission_number}-{term.id}-{short_uuid}"
         serializer.save(invoice_number=num)
 
+    def perform_update(self, serializer):
+        if not is_admin_or_editor(self.request.user):
+            raise PermissionDenied("Admin or Editor access required.")
+        # invoice_number is immutable once generated; never let it be
+        # overwritten via an edit payload.
+        serializer.save(invoice_number=serializer.instance.invoice_number)
+
     def destroy(self, request, *args, **kwargs):
         if not is_admin(request.user):
             return Response({"error": "Only admins can delete invoices."}, status=403)
