@@ -1,9 +1,19 @@
+import uuid
+
 from django.db import models
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
 from django.contrib.postgres.indexes import GinIndex
+
+from ..communication.announcement import get_supabase_storage
 
 from .student   import Student
 from .term      import Term
 from .constants import WORK_HABIT_CHOICES, ELEMENTARY_SUBJECTS
+
+
+def report_pdf_path(instance, filename):
+    return f"reports/{uuid.uuid4().hex}.pdf"
 
 
 class AcademicReport(models.Model):
@@ -173,7 +183,17 @@ class AcademicReport(models.Model):
     # ------------------------------------------------------------------
     # Common fields
     # ------------------------------------------------------------------
-    teacher_comment      = models.TextField()
+    # Optional PDF for teachers who don't have time to fill the whole form.
+    # Needs no teacher_comment: a report is valid with either one.
+    pdf                  = models.FileField(
+        upload_to=report_pdf_path,
+        storage=get_supabase_storage,
+        null=True, blank=True,
+    )
+    pdf_name             = models.CharField(max_length=255, blank=True, default="")
+    pdf_size             = models.PositiveIntegerField(null=True, blank=True)
+
+    teacher_comment      = models.TextField(blank=True, default="")
     head_teacher_comment = models.TextField(blank=True)
     is_published         = models.BooleanField(default=False)
     created_at           = models.DateTimeField(auto_now_add=True)
@@ -192,6 +212,13 @@ class AcademicReport(models.Model):
 
     def __str__(self):
         return f"Report: {self.student.full_name} — {self.term}"
+
+
+@receiver(post_delete, sender=AcademicReport)
+def delete_report_pdf_from_storage(sender, instance, **kwargs):
+    """Remove the file from Supabase when the report row is deleted."""
+    if instance.pdf:
+        instance.pdf.delete(save=False)
 
 
 class SubjectScore(models.Model):

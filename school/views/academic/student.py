@@ -37,8 +37,10 @@ class StudentViewSet(VersionedCacheMixin, viewsets.ModelViewSet):
     serializer_class   = StudentSerializer
     permission_classes = [IsAuthenticated]
     pagination_class   = DynamicPageSizePagination
-    filter_backends    = [filters.SearchFilter]
+    filter_backends    = [filters.SearchFilter, filters.OrderingFilter]
     search_fields      = ["first_name", "last_name", "admission_number"]
+    # ?ordering=first_name,last_name gives dropdowns an alphabetical list
+    ordering_fields    = ["first_name", "last_name", "admission_number"]
 
     def _cache_discriminator(self, request) -> str:
         if is_parent(request.user):

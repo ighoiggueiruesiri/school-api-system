@@ -43,8 +43,10 @@ class UserViewSet(viewsets.ModelViewSet):
     serializer_class   = UserSerializer
     permission_classes = [IsAuthenticated]
     pagination_class   = DynamicPageSizePagination
-    filter_backends    = [filters.SearchFilter]
+    filter_backends    = [filters.SearchFilter, filters.OrderingFilter]
     search_fields      = ["first_name", "last_name", "email"]
+    # ?ordering=first_name,last_name gives dropdowns an alphabetical list
+    ordering_fields    = ["first_name", "last_name", "email", "id"]
 
     def get_queryset(self):
         qs = User.objects.select_related("staff_profile")

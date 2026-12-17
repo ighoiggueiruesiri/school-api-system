@@ -1,13 +1,17 @@
+from django.http import FileResponse, HttpResponseRedirect
 from rest_framework import viewsets, filters
 from rest_framework.decorators import action
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import PermissionDenied, NotFound
+from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
 from drf_spectacular.utils import extend_schema, extend_schema_view, OpenApiParameter, OpenApiTypes, inline_serializer
 from rest_framework import serializers as drf_serializers
 
 from ...models import AcademicReport
 from ...serializers import AcademicReportSerializer, AcademicReportListSerializer
+from ..communication.announcement import PDFRenderer
 from ..base import (
     DynamicPageSizePagination, VersionedCacheMixin,
     is_admin, is_parent, is_pure_teacher, is_staff,
@@ -38,6 +42,8 @@ class AcademicReportViewSet(VersionedCacheMixin, viewsets.ModelViewSet):
     queryset           = AcademicReport.objects.none()
     permission_classes = [IsAuthenticated]
     pagination_class   = DynamicPageSizePagination
+    # multipart lets a teacher upload a PDF report; JSON stays for the full form
+    parser_classes     = [JSONParser, MultiPartParser, FormParser]
     filter_backends    = [filters.SearchFilter]
     search_fields      = ["teacher_comment", "head_teacher_comment", "student__first_name", "student__last_name"]
 
@@ -81,12 +87,25 @@ class AcademicReportViewSet(VersionedCacheMixin, viewsets.ModelViewSet):
 
         return qs.order_by('-id')
 
+    def create(self, request, *args, **kwargs):
+        # check permission BEFORE an uploaded PDF is validated / optimised
+        if not is_staff(request.user):
+            raise PermissionDenied("Staff access required.")
+        return super().create(request, *args, **kwargs)
+
     def perform_create(self, serializer):
         # NOTE: must raise a DRF-recognized exception, not a bare PermissionError,
         # or this bubbles up as an unhandled 500 instead of a 403.
         if not is_staff(self.request.user):
             raise PermissionDenied("Staff access required.")
         serializer.save(written_by=self.request.user)
+
+    def update(self, request, *args, **kwargs):
+        # check permission BEFORE an uploaded PDF is validated / optimised.
+        # (partial_update goes through here too.)
+        if not is_staff(request.user):
+            raise PermissionDenied("Staff access required.")
+        return super().update(request, *args, **kwargs)
 
     def perform_update(self, serializer):
         # Parents can be granted read access to a published report (see
@@ -123,3 +142,27 @@ class AcademicReportViewSet(VersionedCacheMixin, viewsets.ModelViewSet):
         self._bump()
 
         return Response({"message": f"Report for {report.student.full_name} is now visible to parents."})
+
+    @extend_schema(
+        summary="Download the report PDF",
+        responses={(200, "application/pdf"): OpenApiTypes.BINARY},
+    )
+    @action(detail=True, methods=["get"], url_path="download",
+            renderer_classes=[PDFRenderer, JSONRenderer])
+    def download(self, request, pk=None):
+        # get_object() uses get_queryset(), so the same rules apply as for
+        # viewing the report: parents only get their own published reports,
+        # teachers only their own class.
+        obj = self.get_object()
+        if not obj.pdf:
+            raise NotFound("This report has no PDF.")
+        try:
+            file_obj = obj.pdf.open("rb")
+        except NotImplementedError:
+            return HttpResponseRedirect(obj.pdf.url)
+        return FileResponse(
+            file_obj,
+            as_attachment=True,
+            filename=obj.pdf_name or f"report-{obj.pk}.pdf",
+            content_type="application/pdf",
+        )

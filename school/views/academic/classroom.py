@@ -27,8 +27,10 @@ class ClassRoomViewSet(VersionedCacheMixin, viewsets.ModelViewSet):
     serializer_class   = ClassRoomSerializer
     permission_classes = [IsAuthenticated]
     pagination_class   = DynamicPageSizePagination
-    filter_backends    = [filters.SearchFilter]
+    filter_backends    = [filters.SearchFilter, filters.OrderingFilter]
     search_fields      = ["name", "teacher__first_name", "teacher__last_name"]
+    # ?ordering=level,name gives dropdowns a sensible class order
+    ordering_fields    = ["name", "level", "id"]
 
     def _cache_discriminator(self, request) -> str:
         if is_pure_teacher(request.user):

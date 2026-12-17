@@ -1,4 +1,4 @@
-from rest_framework import viewsets
+from rest_framework import viewsets, filters
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -27,6 +27,9 @@ class TermViewSet(VersionedCacheMixin, viewsets.ModelViewSet):
     serializer_class   = TermSerializer
     permission_classes = [IsAuthenticated]
     pagination_class   = DynamicPageSizePagination
+    filter_backends    = [filters.SearchFilter, filters.OrderingFilter]
+    search_fields      = ["name", "academic_year"]
+    ordering_fields    = ["academic_year", "start_date", "id"]
 
     def _cache_discriminator(self, request) -> str:
         return "all"
